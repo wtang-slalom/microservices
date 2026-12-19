@@ -60,7 +60,14 @@ docker compose logs -f composite-service
 | **Zipkin UI** | http://localhost:9411 | Distributed trace waterfall & service graph |
 | **Hystrix Dashboard** | http://localhost:8989/hystrix | Monitor stream `http://localhost:8989/turbine.stream` |
 
-#### Smoke Test Commands (`curl`)
+#### Automated Smoke Test Suite
+Run all health, Eureka registration, REST contract, `@RefreshScope`, circuit-breaker fallback, composite mashup, and Zipkin trace assertions in one command:
+
+```bash
+./smoke-test.sh
+```
+
+#### Individual `curl` Checks
 ```bash
 # Aggregated response from Salary + Details + Rating via Eureka & Ribbon
 curl -fsS http://localhost:1234/composite/1
