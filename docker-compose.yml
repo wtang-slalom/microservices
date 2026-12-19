@@ -1,0 +1,250 @@
+name: employee-microservices
+
+x-jvm-env: &jvm-env
+  JAVA_OPTS: "-Xms32m -Xmx80m -XX:MaxMetaspaceSize=80m -XX:CompressedClassSpaceSize=24m -XX:ReservedCodeCacheSize=32m -XX:TieredStopAtLevel=1 -Xss256k -XX:+UseSerialGC -Dserver.tomcat.max-threads=15 -Dserver.tomcat.min-spare-threads=2 -Djava.security.egd=file:/dev/./urandom"
+
+x-core-common: &core-common
+  environment: *jvm-env
+  volumes:
+    - ./docker/logback-console.xml:/config/logback-console.xml:ro
+  networks:
+    - micro-net
+  restart: unless-stopped
+
+services:
+  # ==========================================================
+  # Support Services
+  # ==========================================================
+  eureka-server:
+    environment: *jvm-env
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      args:
+        SERVICE_DIR: support-services/eureka-server
+    image: local/eureka-server:sb15
+    container_name: eureka-server
+    ports:
+      - "8761:8761"
+    networks:
+      - micro-net
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8761/eureka/apps >/dev/null || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 15s
+    restart: unless-stopped
+
+  config-server:
+    environment: *jvm-env
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      args:
+        SERVICE_DIR: support-services/config-service
+    image: local/config-server:sb15
+    container_name: config-server
+    ports:
+      - "8888:8888"
+    volumes:
+      - ./docker/config-repo:/config-repo:ro
+    command:
+      - "--spring.profiles.active=native"
+      - "--spring.cloud.config.server.native.searchLocations=file:/config-repo"
+    networks:
+      - micro-net
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8888/employee-details/default >/dev/null || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 15s
+    restart: unless-stopped
+
+  zipkin-server:
+    environment: *jvm-env
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      args:
+        SERVICE_DIR: support-services/zipkin-service
+    image: local/zipkin-server:sb15
+    container_name: zipkin-server
+    ports:
+      - "9411:9411"
+    command:
+      - "--spring.cloud.config.uri=http://config-server:8888"
+    depends_on:
+      config-server:
+        condition: service_healthy
+    networks:
+      - micro-net
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:9411/health >/dev/null || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 15s
+    restart: unless-stopped
+
+  turbine-server:
+    environment: *jvm-env
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      args:
+        SERVICE_DIR: support-services/turbine-service
+    image: local/turbine-server:sb15
+    container_name: turbine-server
+    ports:
+      - "8989:8989"
+    command:
+      - "--spring.cloud.config.uri=http://config-server:8888"
+      - "--eureka.client.serviceUrl.defaultZone=http://eureka-server:8761/eureka/"
+      - "--eureka.instance.preferIpAddress=true"
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+      config-server:
+        condition: service_healthy
+    networks:
+      - micro-net
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8989/health >/dev/null || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+    restart: unless-stopped
+
+  # ==========================================================
+  # Core Microservices
+  # ==========================================================
+  employee-rating:
+    <<: *core-common
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      args:
+        SERVICE_DIR: core-services/Employee-Ratings
+    image: local/rating-service:sb15
+    container_name: employee-rating
+    ports:
+      - "3333:3333"
+    command:
+      - "--spring.cloud.config.uri=http://config-server:8888"
+      - "--eureka.client.serviceUrl.defaultZone=http://eureka-server:8761/eureka/"
+      - "--eureka.instance.preferIpAddress=true"
+      - "--spring.zipkin.baseUrl=http://zipkin-server:9411/"
+      - "--logging.config=file:/config/logback-console.xml"
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+      config-server:
+        condition: service_healthy
+      zipkin-server:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:3333/health >/dev/null || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+
+  employee-details:
+    <<: *core-common
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      args:
+        SERVICE_DIR: core-services/Employee-Details
+    image: local/employee-service:sb15
+    container_name: employee-details
+    ports:
+      - "1111:1111"
+    command:
+      - "--spring.cloud.config.uri=http://config-server:8888"
+      - "--eureka.client.serviceUrl.defaultZone=http://eureka-server:8761/eureka/"
+      - "--eureka.instance.preferIpAddress=true"
+      - "--spring.zipkin.baseUrl=http://zipkin-server:9411/"
+      - "--logging.config=file:/config/logback-console.xml"
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+      config-server:
+        condition: service_healthy
+      zipkin-server:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:1111/health >/dev/null || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+
+  employee-salary:
+    <<: *core-common
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      args:
+        SERVICE_DIR: core-services/Employee-Salaries
+    image: local/salary-service:sb15
+    container_name: employee-salary
+    ports:
+      - "2222:2222"
+    command:
+      - "--spring.cloud.config.uri=http://config-server:8888"
+      - "--eureka.client.serviceUrl.defaultZone=http://eureka-server:8761/eureka/"
+      - "--eureka.instance.preferIpAddress=true"
+      - "--spring.zipkin.baseUrl=http://zipkin-server:9411/"
+      - "--logging.config=file:/config/logback-console.xml"
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+      config-server:
+        condition: service_healthy
+      zipkin-server:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:2222/health >/dev/null || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+
+  composite-service:
+    <<: *core-common
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      args:
+        SERVICE_DIR: core-services/Employee-Composite
+    image: local/composite-service:sb15
+    container_name: composite-service
+    ports:
+      - "1234:1234"
+    command:
+      - "--spring.cloud.config.uri=http://config-server:8888"
+      - "--eureka.client.serviceUrl.defaultZone=http://eureka-server:8761/eureka/"
+      - "--eureka.instance.preferIpAddress=true"
+      - "--spring.zipkin.baseUrl=http://zipkin-server:9411/"
+      - "--logging.config=file:/config/logback-console.xml"
+    depends_on:
+      employee-rating:
+        condition: service_healthy
+      employee-details:
+        condition: service_healthy
+      employee-salary:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:1234/health >/dev/null || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+
+networks:
+  micro-net:
+    driver: bridge

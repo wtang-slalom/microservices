@@ -1,0 +1,8 @@
+.git
+*.md
+**/target/classes
+**/target/test-classes
+**/target/maven-archiver
+**/target/maven-status
+**/target/docker
+**/target/*.original

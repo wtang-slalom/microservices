@@ -1,0 +1,19 @@
+# Served by config-server (native profile) to all Spring Cloud Config clients
+name: Siddharth
+id: "67"
+city: New York
+language: Java
+
+eureka:
+  instance:
+    prefer-ip-address: true
+    lease-renewal-interval-in-seconds: 5
+    lease-expiration-duration-in-seconds: 15
+  client:
+    registry-fetch-interval-seconds: 5
+    serviceUrl:
+      defaultZone: http://eureka-server:8761/eureka/
+
+spring:
+  zipkin:
+    base-url: http://zipkin-server:9411/
