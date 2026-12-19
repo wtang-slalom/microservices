@@ -1,81 +1,94 @@
-#  This repo is still under construction, lots of stuff needs to be updated. 
-
-
-
 # Employee Microservices
 
-This is a proof-of-concept application, which demonstrates Microservice Architecture Pattern using Spring Boot Microservices Managed via Spring Cloud, Netflix OSS, ELK Stack, Docker & WS02 APIM.
+Proof-of-concept Spring Boot 1.5 / Spring Cloud microservice architecture demonstrating service discovery (Eureka), centralized configuration (Spring Cloud Config), circuit breakers (Hystrix + Turbine), distributed tracing (Sleuth + Zipkin), and composite aggregation.
 
-![micro21](https://user-images.githubusercontent.com/28925814/31579573-b1de33e6-b156-11e7-97cf-fb549ae7ef20.png)
+![Architecture](https://user-images.githubusercontent.com/28925814/31579573-b1de33e6-b156-11e7-97cf-fb549ae7ef20.png)
 
-## Getting Started
+## Services Overview
 
-These instructions will get you a copy of the project up and running on your local machine for development and testing purposes.
-In total there are 8 services,
+| Core Services | Port | Support Services | Port |
+| :--- | :--- | :--- | :--- |
+| `Employee-Details` (`employee-details`) | `1111` | `eureka-server` | `8761` |
+| `Employee-Salaries` (`employee-salary`) | `2222` | `config-service` (`config-server`) | `8888` |
+| `Employee-Ratings` (`employee-rating`) | `3333` | `turbine-service` (`turbine-server`) | `8989` |
+| `Employee-Composite` (`composite-service`) | `1234` | `zipkin-service` (`zipkin-server`) | `9411` |
 
-| Core-Services     | Support-Services | Log Analysis | 
-| ----------------- |------------------|--------------| 
-| Employee-Deatils  |Eureka-Service    |Elastic Search|
-| Employee-Salary   |Config-Service    |Logstash|
-| Employee-Rating   |Turbine-Service   |Kibana|
-| Composite-Service |Zipkin-Service    |Zipkin|
+---
 
-All 4 Core-Services are dependent on Support-Services so always run the Support-Services first & then run the Core-Services.
+## Quick Start (Unified Docker Compose)
 
 ### Prerequisites
+- **JDK 8** (`java -version` -> `1.8.x`) & **Maven 3.x** (`mvn -version`)
+- **Docker** (Docker Desktop or Colima with at least 2 GB RAM; `arm64` and `amd64` supported)
+- **Docker Compose v2** (`docker compose version`)
 
-What things you need to install the software and how to install them
+### 1. Build All 8 Microservice JARs
+From the `microservices/` directory (or from the parent harness directory using `bash microservices/mvn-all.sh`):
 
+```bash
+./mvn-all.sh
 ```
-Maven
-Java 8
-Docker needs to run on host 192.168.99.100
-WS02 API Manager
+*(Runs `mvn clean package -DskipTests` across all 4 support services and all 4 core services.)*
+
+### 2. Build Container Images & Start All Services
+From the `microservices/` directory (or from the parent `spring-boot-migration-harness/` directory, which includes `microservices/docker-compose.yml`):
+
+```bash
+docker compose up --build -d --wait
 ```
 
-### Running in Docker
+`--wait` brings containers up in health-checked dependency order:
+1. `eureka-server` & `config-server` (serving `docker/config-repo/application.yml` via `native` profile)
+2. `zipkin-server` & `turbine-server`
+3. `employee-rating`, `employee-details`, & `employee-salary`
+4. `composite-service`
 
-Use docker-compose files to start the services within Docker container.
+### 3. Check Container Status & Logs
 
-Download the docker-compose files, within Docker run below CMD, one for ELK Compose YAML.
-
+```bash
+docker compose ps
+docker compose logs -f composite-service
 ```
-docker-compose up -d
+
+### 4. Verify Endpoints & UIs
+
+#### Browser Dashboards
+| Service | URL | Description |
+| :--- | :--- | :--- |
+| **Eureka Registry** | http://localhost:8761 | Registered service instances |
+| **Config Server** | http://localhost:8888/employee-details/default | Centralized properties served to clients |
+| **Zipkin UI** | http://localhost:9411 | Distributed trace waterfall & service graph |
+| **Hystrix Dashboard** | http://localhost:8989/hystrix | Monitor stream `http://localhost:8989/turbine.stream` |
+
+#### Smoke Test Commands (`curl`)
+```bash
+# Aggregated response from Salary + Details + Rating via Eureka & Ribbon
+curl -fsS http://localhost:1234/composite/1
+
+# Trigger chained Sleuth spans across services and list traced services in Zipkin
+curl -fsS http://localhost:1234/zipkin-test
+curl -fsS http://localhost:9411/api/v1/services
+
+# Verify Spring Cloud Config @RefreshScope property injection
+curl -fsS http://localhost:1111/employees/67
+
+# Verify Hystrix @HystrixCommand circuit-breaker fallback
+curl -fsS http://localhost:1111/employees/999
 ```
 
-And repeat same for Support/Core-Service YAML.
+### 5. Stop the Stack
 
+```bash
+docker compose down
 ```
-docker-compose up -d
-```
-Once everythings is done, you should be able to see somrthing like this,
-![screenshot_1](https://user-images.githubusercontent.com/28925814/31579483-08951ddc-b155-11e7-9a0a-035d3bae61d9.jpg)
 
-Open Browser & hit following URLs,
+---
 
-| Service       | Path                               | Description             |
-|---------------|------------------------------------|-------------------------|
-| Eureka        | http://192.168.99.100:8761/eureka  | Eureka with all Services|
-| Turbine       | http://192.168.99.100:8989/hystrix | Info on Circuit Breakers|
-| Zipkin        | http://192.168.99.100:9411         | Latence Details         |
-| Kibana        | http://192.168.99.100:5601         | Log Analysis            |
+## Docker Configuration Layout
+- `docker-compose.yml` — Unified 8-service Compose definition with health checks and bridge network (`micro-net`).
+- `docker/Dockerfile` — Multi-arch (`arm64`/`amd64`) `eclipse-temurin:8-jre` runtime image with compact JVM memory settings (`-Xmx80m -XX:TieredStopAtLevel=1 -XX:+UseSerialGC`) so all 8 JVMs fit within a 2 GB Docker VM.
+- `docker/config-repo/application.yml` — Native Config Server properties overriding legacy `192.168.99.100` endpoints with Docker DNS names (`eureka-server`, `zipkin-server`).
+- `docker/logback-console.xml` — Console logging configuration preserving `[X-B3-TraceId, X-B3-SpanId]` MDC fields without legacy TCP socket timeouts.
 
-## Running the tests
-
-| Method            | Path                                              | Description                                   |
-| ----------------- |---------------------------------------------------|-----------------------------------------------|
-|GET                |http://192.168.99.100:{docker-port}/composite/1    | Calls other 3 Services & gives Aggreagted Data|
-|GET                |http://192.168.99.100:{docker-port}/zipkin-test    | Check Zipkin UI|
-
-
-## Versioning
-
-This is just a PoC & hence no versioning is followed as of now.
-
-## Authors
-
-**Siddharth Barahalikar** 
-
-## License
-
-This project is licensed under the MIT License - see the [LICENSE.md](LICENSE.md) file for details
+## Authors & License
+Original PoC by **Siddharth Barahalikar** (MIT License).
