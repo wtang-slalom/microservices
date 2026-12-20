@@ -125,22 +125,25 @@ services:
   # Core Microservices
   # ==========================================================
   employee-rating:
-    <<: *core-common
+    environment: *jvm21-env
     build:
       context: .
-      dockerfile: docker/Dockerfile
+      dockerfile: docker/Dockerfile.jdk21
       args:
         SERVICE_DIR: core-services/Employee-Ratings
-    image: local/rating-service:sb15
+    image: local/rating-service:sb4
     container_name: employee-rating
     ports:
       - "3333:3333"
     command:
-      - "--spring.cloud.config.uri=http://config-server:8888"
-      - "--eureka.client.serviceUrl.defaultZone=http://eureka-server:8761/eureka/"
-      - "--eureka.instance.preferIpAddress=true"
-      - "--spring.zipkin.baseUrl=http://zipkin-server:9411/"
-      - "--logging.config=file:/config/logback-console.xml"
+      - "--spring.config.import=optional:configserver:http://config-server:8888"
+      - "--eureka.client.service-url.defaultZone=http://eureka-server:8761/eureka/"
+      - "--eureka.instance.prefer-ip-address=true"
+      - "--coexistence.zipkin.v1-legacy-mode=true"
+      - "--coexistence.zipkin.v1-endpoint=http://zipkin-server:9411/api/v1/spans"
+    networks:
+      - micro-net
+    restart: unless-stopped
     depends_on:
       eureka-server:
         condition: service_healthy
@@ -149,29 +152,32 @@ services:
       zipkin-server:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://localhost:3333/health >/dev/null || exit 1"]
+      test: ["CMD-SHELL", "curl -fsS http://localhost:3333/actuator/health/readiness >/dev/null || exit 1"]
       interval: 5s
       timeout: 5s
       retries: 20
       start_period: 20s
 
   employee-details:
-    <<: *core-common
+    environment: *jvm21-env
     build:
       context: .
-      dockerfile: docker/Dockerfile
+      dockerfile: docker/Dockerfile.jdk21
       args:
         SERVICE_DIR: core-services/Employee-Details
-    image: local/employee-service:sb15
+    image: local/employee-service:sb4
     container_name: employee-details
     ports:
       - "1111:1111"
     command:
-      - "--spring.cloud.config.uri=http://config-server:8888"
-      - "--eureka.client.serviceUrl.defaultZone=http://eureka-server:8761/eureka/"
-      - "--eureka.instance.preferIpAddress=true"
-      - "--spring.zipkin.baseUrl=http://zipkin-server:9411/"
-      - "--logging.config=file:/config/logback-console.xml"
+      - "--spring.config.import=optional:configserver:http://config-server:8888"
+      - "--eureka.client.service-url.defaultZone=http://eureka-server:8761/eureka/"
+      - "--eureka.instance.prefer-ip-address=true"
+      - "--coexistence.zipkin.v1-legacy-mode=true"
+      - "--coexistence.zipkin.v1-endpoint=http://zipkin-server:9411/api/v1/spans"
+    networks:
+      - micro-net
+    restart: unless-stopped
     depends_on:
       eureka-server:
         condition: service_healthy
@@ -180,7 +186,7 @@ services:
       zipkin-server:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://localhost:1111/health >/dev/null || exit 1"]
+      test: ["CMD-SHELL", "curl -fsS http://localhost:1111/actuator/health/readiness >/dev/null || exit 1"]
       interval: 5s
       timeout: 5s
       retries: 20

@@ -17,3 +17,6 @@ eureka:
 spring:
   zipkin:
     base-url: http://zipkin-server:9411/
+
+ribbon:
+  ServerListRefreshInterval: 5000

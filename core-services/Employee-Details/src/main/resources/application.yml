@@ -1,29 +1,33 @@
 spring:
   application:
     name: employee-details
-  
-server:
- port: 1111
+  config:
+    import: "optional:configserver:${SPRING_CLOUD_CONFIG_URI:http://config-server:8888}"
 
-    
-   
-#eureka:         #tells about the Eureka server details and its refresh time
- # instance:
-    #Indicates how often (in seconds) the eureka client needs to send heartbeats to eureka server to indicate that it is still alive. If the heartbeats are not received for the period specified in leaseExpirationDurationInSeconds, eureka
-    #server will remove the instance from its view, there by disallowing traffic to this
-    #instance.
-   # lease-renewal-interval-in-seconds: 30
-    # Indicates the time in seconds that the eureka server waits since it received the last heartbeat before it can remove this instance from its view and there by disallowing traffic to this instance.
-   # lease-expiration-duration-in-seconds: 90 
-    #ipAddress: 192.168.99.100
-   # prefer-ip-address: true
-  #client:
-    #serviceUrl:
-     # defaultZone: http://localhost:8761/eureka/  
-      
-      
- 
-     
+server:
+  port: 1111
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      getEmployeeById:
+        waitDurationInOpenState: 5s
+        failureRateThreshold: 90
+        slidingWindowSize: 10
+        minimumNumberOfCalls: 5
+
 management:
-  security:
-    enabled: false  #disable the spring security on the management endpoints like /env, /refresh etc.   
+  endpoints:
+    web:
+      exposure:
+        include: health,info,refresh,metrics,circuitbreakers
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  tracing:
+    sampling:
+      probability: 1.0
+    propagation:
+      consume: b3_multi,b3,w3c
+      produce: b3_multi,w3c
