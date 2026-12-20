@@ -1,22 +1,23 @@
-#server:
- #port: 9090
+spring:
+  application:
+    name: eureka-server
 
-#eureka:
- #server:
- #   enable-self-preservation: false
-# client:
-   #registerWithEureka: false
-   #serviceUrl:
-     # defaultZone: http://localhost:9090/eureka/
-      
-      
 server:
   port: 8761
 
 eureka:
   client:
-    registerWithEureka: false
-    fetchRegistry: false
+    register-with-eureka: false
+    fetch-registry: false
   server:
-      waitTimeInMsWhenSyncEmpty: 0
-      
+    wait-time-in-ms-when-sync-empty: 0
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      probes:
+        enabled: true

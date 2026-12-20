@@ -5,6 +5,8 @@ set -euo pipefail
 MVN_ARGS=("${@:-clean package -DskipTests}")
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+JAVA_8_HOME="${JAVA_8_HOME:-$HOME/.sdkman/candidates/java/8.514.1.1-amzn}"
+JAVA_21_HOME="${JAVA_21_HOME:-$HOME/.sdkman/candidates/java/21.0.13.1+2-tem}"
 
 SERVICES=(
   "support-services/config-service"
@@ -18,6 +20,12 @@ SERVICES=(
 )
 
 for svc in "${SERVICES[@]}"; do
-  echo "==> Building ${svc}..."
-  mvn -B -f "${SCRIPT_DIR}/${svc}/pom.xml" ${MVN_ARGS[@]}
+  pom="${SCRIPT_DIR}/${svc}/pom.xml"
+  if grep -q '<java.version>21</java.version>' "$pom"; then
+    echo "==> Building ${svc} (JDK 21 / Spring Boot 4)..."
+    JAVA_HOME="${JAVA_21_HOME}" PATH="${JAVA_21_HOME}/bin:${PATH}" mvn -B -f "$pom" ${MVN_ARGS[@]}
+  else
+    echo "==> Building ${svc} (JDK 8 / Spring Boot 1.5)..."
+    JAVA_HOME="${JAVA_8_HOME}" PATH="${JAVA_8_HOME}/bin:${PATH}" mvn -B -f "$pom" ${MVN_ARGS[@]}
+  fi
 done
