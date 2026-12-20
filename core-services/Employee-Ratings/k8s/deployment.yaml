@@ -26,7 +26,7 @@ spec:
               value: "http://config-server:8888"
             - name: EUREKA_CLIENT_SERVICEURL_DEFAULTZONE
               value: "http://eureka-server:8761/eureka/"
-            - name: MANAGEMENT_ZIPKIN_TRACING_ENDPOINT
+            - name: MANAGEMENT_TRACING_EXPORT_ZIPKIN_ENDPOINT
               value: "http://zipkin-server:9411/api/v2/spans"
           livenessProbe:
             httpGet:

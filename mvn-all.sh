@@ -12,7 +12,6 @@ SERVICES=(
   "support-services/config-service"
   "support-services/eureka-server"
   "support-services/turbine-service"
-  "support-services/zipkin-service"
   "core-services/Employee-Ratings"
   "core-services/Employee-Details"
   "core-services/Employee-Salaries"

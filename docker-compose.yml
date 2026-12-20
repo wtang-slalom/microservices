@@ -66,25 +66,16 @@ services:
     restart: unless-stopped
 
   zipkin-server:
-    environment: *jvm-env
-    build:
-      context: .
-      dockerfile: docker/Dockerfile
-      args:
-        SERVICE_DIR: support-services/zipkin-service
-    image: local/zipkin-server:sb15
+    image: openzipkin/zipkin:latest
     container_name: zipkin-server
+    environment:
+      JAVA_OPTS: "-Xms32m -Xmx96m -XX:+UseSerialGC"
     ports:
       - "9411:9411"
-    command:
-      - "--spring.cloud.config.uri=http://config-server:8888"
-    depends_on:
-      config-server:
-        condition: service_healthy
     networks:
       - micro-net
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://localhost:9411/health >/dev/null || exit 1"]
+      test: ["CMD", "docker-healthcheck"]
       interval: 5s
       timeout: 5s
       retries: 20
@@ -139,8 +130,7 @@ services:
       - "--spring.config.import=optional:configserver:http://config-server:8888"
       - "--eureka.client.service-url.defaultZone=http://eureka-server:8761/eureka/"
       - "--eureka.instance.prefer-ip-address=true"
-      - "--coexistence.zipkin.v1-legacy-mode=true"
-      - "--coexistence.zipkin.v1-endpoint=http://zipkin-server:9411/api/v1/spans"
+      - "--management.tracing.export.zipkin.endpoint=http://zipkin-server:9411/api/v2/spans"
     networks:
       - micro-net
     restart: unless-stopped
@@ -173,8 +163,7 @@ services:
       - "--spring.config.import=optional:configserver:http://config-server:8888"
       - "--eureka.client.service-url.defaultZone=http://eureka-server:8761/eureka/"
       - "--eureka.instance.prefer-ip-address=true"
-      - "--coexistence.zipkin.v1-legacy-mode=true"
-      - "--coexistence.zipkin.v1-endpoint=http://zipkin-server:9411/api/v1/spans"
+      - "--management.tracing.export.zipkin.endpoint=http://zipkin-server:9411/api/v2/spans"
     networks:
       - micro-net
     restart: unless-stopped
@@ -193,22 +182,24 @@ services:
       start_period: 20s
 
   employee-salary:
-    <<: *core-common
+    environment: *jvm21-env
     build:
       context: .
-      dockerfile: docker/Dockerfile
+      dockerfile: docker/Dockerfile.jdk21
       args:
         SERVICE_DIR: core-services/Employee-Salaries
-    image: local/salary-service:sb15
+    image: local/salary-service:sb4
     container_name: employee-salary
     ports:
       - "2222:2222"
     command:
-      - "--spring.cloud.config.uri=http://config-server:8888"
-      - "--eureka.client.serviceUrl.defaultZone=http://eureka-server:8761/eureka/"
-      - "--eureka.instance.preferIpAddress=true"
-      - "--spring.zipkin.baseUrl=http://zipkin-server:9411/"
-      - "--logging.config=file:/config/logback-console.xml"
+      - "--spring.config.import=optional:configserver:http://config-server:8888"
+      - "--eureka.client.service-url.defaultZone=http://eureka-server:8761/eureka/"
+      - "--eureka.instance.prefer-ip-address=true"
+      - "--management.tracing.export.zipkin.endpoint=http://zipkin-server:9411/api/v2/spans"
+    networks:
+      - micro-net
+    restart: unless-stopped
     depends_on:
       eureka-server:
         condition: service_healthy
@@ -217,7 +208,7 @@ services:
       zipkin-server:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://localhost:2222/health >/dev/null || exit 1"]
+      test: ["CMD-SHELL", "curl -fsS http://localhost:2222/actuator/health/readiness >/dev/null || exit 1"]
       interval: 5s
       timeout: 5s
       retries: 20
