@@ -1,18 +1,7 @@
 name: employee-microservices
 
-x-jvm-env: &jvm-env
-  JAVA_OPTS: "-Xms32m -Xmx80m -XX:MaxMetaspaceSize=80m -XX:CompressedClassSpaceSize=24m -XX:ReservedCodeCacheSize=32m -XX:TieredStopAtLevel=1 -Xss256k -XX:+UseSerialGC -Dserver.tomcat.max-threads=15 -Dserver.tomcat.min-spare-threads=2 -Djava.security.egd=file:/dev/./urandom"
-
 x-jvm21-env: &jvm21-env
   JAVA_OPTS: "-Xms32m -Xmx96m -XX:MaxMetaspaceSize=96m -XX:CompressedClassSpaceSize=32m -XX:ReservedCodeCacheSize=32m -XX:TieredStopAtLevel=1 -Xss256k -XX:+UseSerialGC -Dserver.tomcat.threads.max=15 -Dserver.tomcat.threads.min-spare=2 -Djava.security.egd=file:/dev/./urandom"
-
-x-core-common: &core-common
-  environment: *jvm-env
-  volumes:
-    - ./docker/logback-console.xml:/config/logback-console.xml:ro
-  networks:
-    - micro-net
-  restart: unless-stopped
 
 services:
   # ==========================================================
@@ -82,35 +71,8 @@ services:
       start_period: 15s
     restart: unless-stopped
 
-  turbine-server:
-    environment: *jvm-env
-    build:
-      context: .
-      dockerfile: docker/Dockerfile
-      args:
-        SERVICE_DIR: support-services/turbine-service
-    image: local/turbine-server:sb15
-    container_name: turbine-server
-    ports:
-      - "8989:8989"
-    command:
-      - "--spring.cloud.config.uri=http://config-server:8888"
-      - "--eureka.client.serviceUrl.defaultZone=http://eureka-server:8761/eureka/"
-      - "--eureka.instance.preferIpAddress=true"
-    depends_on:
-      eureka-server:
-        condition: service_healthy
-      config-server:
-        condition: service_healthy
-    networks:
-      - micro-net
-    healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://localhost:8989/health >/dev/null || exit 1"]
-      interval: 5s
-      timeout: 5s
-      retries: 20
-      start_period: 20s
-    restart: unless-stopped
+  # Note: turbine-server (Netflix Turbine / Hystrix Dashboard) is retired in Spring Boot 4.
+  # Circuit breaker telemetry is exposed via /actuator/circuitbreakers & /actuator/metrics (Resilience4j).
 
   # ==========================================================
   # Core Microservices
@@ -215,22 +177,24 @@ services:
       start_period: 20s
 
   composite-service:
-    <<: *core-common
+    environment: *jvm21-env
     build:
       context: .
-      dockerfile: docker/Dockerfile
+      dockerfile: docker/Dockerfile.jdk21
       args:
         SERVICE_DIR: core-services/Employee-Composite
-    image: local/composite-service:sb15
+    image: local/composite-service:sb4
     container_name: composite-service
     ports:
       - "1234:1234"
     command:
-      - "--spring.cloud.config.uri=http://config-server:8888"
-      - "--eureka.client.serviceUrl.defaultZone=http://eureka-server:8761/eureka/"
-      - "--eureka.instance.preferIpAddress=true"
-      - "--spring.zipkin.baseUrl=http://zipkin-server:9411/"
-      - "--logging.config=file:/config/logback-console.xml"
+      - "--spring.config.import=optional:configserver:http://config-server:8888"
+      - "--eureka.client.service-url.defaultZone=http://eureka-server:8761/eureka/"
+      - "--eureka.instance.prefer-ip-address=true"
+      - "--management.tracing.export.zipkin.endpoint=http://zipkin-server:9411/api/v2/spans"
+    networks:
+      - micro-net
+    restart: unless-stopped
     depends_on:
       employee-rating:
         condition: service_healthy
@@ -239,7 +203,7 @@ services:
       employee-salary:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://localhost:1234/health >/dev/null || exit 1"]
+      test: ["CMD-SHELL", "curl -fsS http://localhost:1234/actuator/health/readiness >/dev/null || exit 1"]
       interval: 5s
       timeout: 5s
       retries: 20

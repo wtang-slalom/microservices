@@ -1,151 +1,58 @@
 package com.composite.controllers;
 
-import java.io.IOException;
-
-import org.apache.log4j.Logger;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.cloud.client.ServiceInstance;
-import org.springframework.cloud.client.loadbalancer.LoadBalancerClient;
-import org.springframework.context.annotation.Bean;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpMethod;
+import com.composite.clients.EmployeeDetailsServiceClient;
+import com.composite.clients.RatingServiceClient;
+import com.composite.clients.SalaryServiceClient;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.client.RestClientException;
-import org.springframework.web.client.RestTemplate;
 
 @RestController
 public class CompositeController {
 
-	private static final Logger LOG = Logger.getLogger(CompositeController.class.getName());
+	private static final Logger LOG = LoggerFactory.getLogger(CompositeController.class);
 
-	@Autowired
-	private LoadBalancerClient loadBalancer;
+	private final SalaryServiceClient salaryServiceClient;
+	private final EmployeeDetailsServiceClient employeeDetailsServiceClient;
+	private final RatingServiceClient ratingServiceClient;
 
-	@Autowired
-	RestTemplate restTemplate;
-
-	@Bean
-	public RestTemplate getRestTemplate() {
-		return new RestTemplate();
+	public CompositeController(
+			SalaryServiceClient salaryServiceClient,
+			EmployeeDetailsServiceClient employeeDetailsServiceClient,
+			RatingServiceClient ratingServiceClient) {
+		this.salaryServiceClient = salaryServiceClient;
+		this.employeeDetailsServiceClient = employeeDetailsServiceClient;
+		this.ratingServiceClient = ratingServiceClient;
 	}
 
-	@RequestMapping(value = "/composite/{id}", method = RequestMethod.GET)
-	public String getMashup(@PathVariable("id") int id) throws RestClientException, IOException {
+	@GetMapping(value = "/composite/{id}", produces = MediaType.APPLICATION_JSON_VALUE)
+	public String getMashup(@PathVariable("id") int id) {
+		LOG.info("Aggregating composite payload for employee id {}", id);
 
-		// String salUrl = "http://localhost:8082/salary/1";
-		// String empUrl = "http://localhost:8081/employees/1";
-		// String ratUrl = "http://localhost:8083/ratings/1";
-		// Salary Servvice
-		LOG.info("Inside Salary Service");
-		ServiceInstance serviceInstance = loadBalancer.choose("employee-salary");
-		LOG.info(serviceInstance.getUri());
-		String salUrl = serviceInstance.getUri().toString();
-		salUrl = salUrl + "/salary/" + id;
+		String salBody = salaryServiceClient.getSalary(id);
+		LOG.info("Salary service payload: {}", salBody);
 
-		// RestTemplate restTemplate = new RestTemplate();
-		ResponseEntity<String> response = null;
+		String empBody = employeeDetailsServiceClient.getEmployee(id);
+		LOG.info("Employee details payload: {}", empBody);
 
-		try {
-			response = restTemplate.exchange(salUrl, HttpMethod.GET, getHeaders(), String.class);
-		} catch (Exception ex) {
-			System.out.println(ex);
-		}
-		LOG.info(response.getBody());
+		String ratBody = ratingServiceClient.getRating(id);
+		LOG.info("Rating service payload: {}", ratBody);
 
-		String salBody = response.getBody();
-
-		// Employee Servvice
-		LOG.info("Inside Employee Service");
-		ServiceInstance serviceInstance2 = loadBalancer.choose("employee-details");
-		LOG.info(serviceInstance2.getUri());
-		String empUrl = serviceInstance2.getUri().toString();
-		empUrl = empUrl + "/employees/" + id;
-
-		LOG.info("Called URL is " + empUrl);
-		// RestTemplate restTemplate = new RestTemplate();
-		ResponseEntity<String> response2 = null;
-
-		try {
-			response2 = restTemplate.exchange(empUrl, HttpMethod.GET, getHeaders(), String.class);
-		} catch (Exception ex) {
-			System.out.println(ex);
-		}
-		LOG.info(response2.getBody());
-		String empBody = response2.getBody();
-
-		// Rating Servvice
-		LOG.info("Inside Rating Service Service");
-		ServiceInstance serviceInstance3 = loadBalancer.choose("employee-rating");
-		LOG.info(serviceInstance3.getUri());
-		String ratUrl = serviceInstance3.getUri().toString();
-		ratUrl = ratUrl + "/ratings/" + id;
-
-		// RestTemplate restTemplate = new RestTemplate();
-		ResponseEntity<String> response3 = null;
-
-		try {
-			response = restTemplate.exchange(ratUrl, HttpMethod.GET, getHeaders(), String.class);
-		} catch (Exception ex) {
-			System.out.println(ex);
-		}
-
-		LOG.info(response.getBody());
-		String ratBody = response.getBody();
-		// JSONObject myObject = new JSONObject("ratBody");
-		// return(myObject)
-
-		return ("[" + salBody + "," + empBody + "," + ratBody + "]");
+		return "[" + salBody + "," + empBody + "," + ratBody + "]";
 	}
 
-	@RequestMapping(value = "/zipkin-test", method = RequestMethod.GET)
-	public String zipkinCall() throws RestClientException, IOException {
+	@GetMapping("/zipkin-test")
+	public String zipkinCall() {
+		String salaryZipkin = salaryServiceClient.callZipkin();
+		LOG.info("Downstream salary zipkin response: {}", salaryZipkin);
 
-		ServiceInstance serviceInstance = loadBalancer.choose("employee-salary");
-		LOG.info(serviceInstance.getUri());
-		String empUrl = serviceInstance.getUri().toString();
-		empUrl = empUrl + "/salary/zipkin";
+		String ratingZipkin = ratingServiceClient.callZipkin();
+		LOG.info("Downstream rating zipkin response: {}", ratingZipkin);
 
-		// String empUrl = "http://localhost:8082/salary/zipkin";
-
-		// RestTemplate restTemplate = new RestTemplate();
-		ResponseEntity<String> response = null;
-
-		try {
-			response = restTemplate.exchange(empUrl, HttpMethod.GET, getHeaders(), String.class);
-		} catch (Exception ex) {
-			System.out.println(ex);
-		}
-		ServiceInstance serviceInstance2 = loadBalancer.choose("employee-rating");
-		LOG.info(serviceInstance.getUri());
-		String empUrl2 = serviceInstance.getUri().toString();
-		empUrl2 = empUrl2 + "/ratings/zipkin";
-
-		// String empUrl = "http://localhost:8081/employees/zipkin";
-
-		// RestTemplate restTemplate = new RestTemplate();
-		ResponseEntity<String> response2 = null;
-
-		try {
-			response2 = restTemplate.exchange(empUrl2, HttpMethod.GET, getHeaders(), String.class);
-		} catch (Exception ex) {
-			System.out.println(ex);
-		}
-		System.out.println(response.getBody());
-		String empBody = response.getBody();
 		LOG.info("Successfull...Check Zipkin for Details");
-		return ("Successfull...Check Zipkin for Details");
-
-	}
-
-	private static HttpEntity<?> getHeaders() throws IOException {
-		HttpHeaders headers = new HttpHeaders();
-		headers.set("Accept", MediaType.APPLICATION_JSON_VALUE);
-		return new HttpEntity<>(headers);
+		return "Successfull...Check Zipkin for Details";
 	}
 }

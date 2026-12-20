@@ -23,7 +23,7 @@ import static org.assertj.core.api.Assertions.assertThat;
         properties = {
                 "eureka.client.enabled=false",
                 "spring.cloud.config.enabled=false",
-                "management.zipkin.tracing.endpoint=http://localhost:9411/api/v2/spans"
+                "management.tracing.export.zipkin.endpoint=http://localhost:9411/api/v2/spans"
         }
 )
 @Import(RatingServiceCoexistenceTests.TraceEchoController.class)

@@ -8,10 +8,11 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 JAVA_8_HOME="${JAVA_8_HOME:-$HOME/.sdkman/candidates/java/8.514.1.1-amzn}"
 JAVA_21_HOME="${JAVA_21_HOME:-$HOME/.sdkman/candidates/java/21.0.13.1+2-tem}"
 
+# Note: support-services/zipkin-service is replaced by openzipkin/zipkin container
+# and support-services/turbine-service is retired in favor of Resilience4j Actuator metrics.
 SERVICES=(
   "support-services/config-service"
   "support-services/eureka-server"
-  "support-services/turbine-service"
   "core-services/Employee-Ratings"
   "core-services/Employee-Details"
   "core-services/Employee-Salaries"

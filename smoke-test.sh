@@ -36,21 +36,23 @@ assert_contains() {
 check_health() {
   local label="$1"
   local base_url="$2"
-  # Supports both Spring Boot 1.5 (/health) and Spring Boot 4 (/actuator/health)
-  if curl -fsS --max-time 5 "${base_url}/health" >/dev/null 2>&1 || \
-     curl -fsS --max-time 5 "${base_url}/actuator/health" >/dev/null 2>&1; then
+  # Supports Spring Boot 4 (/actuator/health/readiness, /actuator/health) and Zipkin/legacy (/health)
+  if curl -fsS --max-time 5 "${base_url}/actuator/health/readiness" >/dev/null 2>&1 || \
+     curl -fsS --max-time 5 "${base_url}/actuator/health" >/dev/null 2>&1 || \
+     curl -fsS --max-time 5 "${base_url}/health" >/dev/null 2>&1; then
     pass "$label health (${base_url})"
   else
-    fail "$label health (${base_url})" "Neither /health nor /actuator/health returned 200"
+    fail "$label health (${base_url})" "Health endpoint did not return 200"
   fi
 }
 
 echo "=========================================================="
 echo " 1. Support Services Health & Config Checks"
 echo "=========================================================="
+check_health "Eureka Server" "http://localhost:8761"
+check_health "Config Server" "http://localhost:8888"
 assert_contains "Config Server properties" "http://localhost:8888/employee-details/default" "New York"
 check_health "Zipkin Server" "http://localhost:9411"
-check_health "Turbine Server" "http://localhost:8989"
 
 echo ""
 echo "=========================================================="
@@ -95,23 +97,27 @@ assert_contains "GET /ratings/1"    "http://localhost:3333/ratings/1"   "Disting
 
 echo ""
 echo "=========================================================="
-echo " 4. Circuit Breaker Fallback Contracts"
+echo " 4. Resilience4j Circuit Breaker Contracts & Telemetry"
 echo "=========================================================="
 assert_contains "Employee fallback (/employees/999)" "http://localhost:1111/employees/999" "Fallback Name"
 assert_contains "Salary fallback (/salary/999)"      "http://localhost:2222/salary/999"    "Fallback Salary"
 assert_contains "Rating fallback (/ratings/999)"     "http://localhost:3333/ratings/999"   "Fallback Rating"
+assert_contains "Employee Resilience4j actuator"     "http://localhost:1111/actuator/circuitbreakers" "getEmployeeById"
+assert_contains "Salary Resilience4j actuator"       "http://localhost:2222/actuator/circuitbreakers" "getSalaryById"
+assert_contains "Rating Resilience4j actuator"       "http://localhost:3333/actuator/circuitbreakers" "getRatingById"
 
 echo ""
 echo "=========================================================="
 echo " 5. Composite Aggregator & Zipkin Distributed Tracing"
 echo "=========================================================="
 assert_contains "Composite mashup (/composite/1)" "http://localhost:1234/composite/1" "Distinguished Performance"
+assert_contains "Composite trailing-slash (/composite/1/)" "http://localhost:1234/composite/1/" "Distinguished Performance"
 assert_contains "Zipkin trace trigger (/zipkin-test)" "http://localhost:1234/zipkin-test" "Successfull"
 
 # Zipkin span reporting is asynchronous; poll up to 10s for all 4 traced services
 ZIPKIN_SVCS=""
 for _ in {1..10}; do
-  ZIPKIN_SVCS="$(curl -fsS http://localhost:9411/api/v1/services 2>/dev/null || curl -fsS http://localhost:9411/api/v2/services 2>/dev/null || true)"
+  ZIPKIN_SVCS="$(curl -fsS http://localhost:9411/api/v2/services 2>/dev/null || curl -fsS http://localhost:9411/api/v1/services 2>/dev/null || true)"
   if [[ "$ZIPKIN_SVCS" == *"composite-service"* && \
         "$ZIPKIN_SVCS" == *"employee-details"* && \
         "$ZIPKIN_SVCS" == *"employee-salary"* && \

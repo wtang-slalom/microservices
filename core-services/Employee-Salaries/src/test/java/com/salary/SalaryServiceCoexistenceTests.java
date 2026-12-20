@@ -29,7 +29,7 @@ import static org.assertj.core.api.Assertions.assertThat;
                 "eureka.client.enabled=false",
                 "spring.cloud.config.enabled=false",
                 "app.clients.load-balanced=false",
-                "management.zipkin.tracing.endpoint=http://localhost:9411/api/v2/spans"
+                "management.tracing.export.zipkin.endpoint=http://localhost:9411/api/v2/spans"
         }
 )
 class SalaryServiceCoexistenceTests {
